@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Gate Shift">
+<title>Gate Shift</title><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{font-family:ui-rounded,-apple-system,sans-serif;background:#f3ede2;color:#26323a;height:100dvh;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 12px)}
+.bar{width:100%;max-width:440px;display:flex;justify-content:space-between;align-items:center;padding:12px 0;gap:8px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;background:#26323a;color:#fff;padding:12px 16px}button:disabled{opacity:.3}
+b{font-size:22px}
+#board{position:relative;background:#fffdf8;touch-action:none}
+.blk{position:absolute;touch-action:none;transition:left .06s,top .06s}
+.cell{position:absolute;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px;pointer-events:auto}
+.gate{position:absolute;border-radius:4px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px}
+#over{position:fixed;inset:0;background:#26323ad9;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:24px}
+#over button{background:#fff;color:#26323a}
+</style></head><body>
+<div class="bar"><button id="prev">‹</button><b id="name"></b><button id="next">›</button></div>
+<b id="time"></b>
+<div id="board"></div>
+<div class="bar"><button id="undo">↶ Undo</button><span id="left"></span><button id="restart">Restart</button></div>
+<div id="over"><div id="otext"></div><button id="ok"></button></div>
+<script src="core.js"></script><script src="levels.js"></script>
+<script>
+const $=id=>document.getElementById(id),COL=["#c2455b","#2a7f9e","#6b8f3a","#8a5cb0","#c77b1f"],SYM=["●","▲","■","◆","★"];
+let save={lvl:0,max:0};try{save=JSON.parse(localStorage.getItem("gateshift"))||save}catch(e){}
+function store(){try{localStorage.setItem("gateshift",JSON.stringify(save))}catch(e){}}
+let L,bs,hist,time,timer,S,drag=null,over=false;
+function start(n){save.lvl=n;store();L=LEVELS[n];bs=L.blocks.map(b=>({...b}));hist=[];over=false;drag=null;
+ time=60+L.moves*15;clearInterval(timer);timer=null;$("over").style.display="none";draw();clock()}
+function clock(){$("time").textContent="⏱ "+Math.floor(time/60)+":"+String(time%60).padStart(2,"0")}
+function run(){if(!timer)timer=setInterval(()=>{if(document.hidden)return;time--;clock();if(time<=0)show("Time's up","Try again",()=>start(save.lvl))},1000)}
+function show(t,btn,fn){over=true;drag=null;clearInterval(timer);$("otext").textContent=t;$("ok").textContent=btn;$("ok").onclick=fn;$("over").style.display="flex"}
+function el(cls,css,parent){const d=document.createElement("div");d.className=cls;Object.assign(d.style,css);parent.appendChild(d);return d}
+const px=v=>v+"px",G=14;
+function draw(){
+ const board=$("board");board.innerHTML="";
+ S=Math.floor(Math.min((Math.min(innerWidth,440)-24-2*G)/L.w,(innerHeight-260)/L.h));
+ Object.assign(board.style,{width:px(S*L.w+2*G),height:px(S*L.h+2*G),border:"0",borderRadius:px(16),boxShadow:"inset 0 0 0 "+G+"px #cfc5b3"});
+ for(let y=0;y<L.h;y++)for(let x=0;x<L.w;x++)el("cell",{left:px(G+x*S+S/2-2),top:px(G+y*S+S/2-2),width:px(4),height:px(4),background:"#d8d0c2",borderRadius:"50%"},board);
+ for(const g of L.gates){const h=g.side==="L"||g.side==="R",a=G+g.at*S+2,len=g.len*S-4;
+  el("gate",{background:COL[g.c],width:px(h?G:len),height:px(h?len:G),left:px(h?(g.side==="L"?0:G+L.w*S):a),top:px(h?a:(g.side==="T"?0:G+L.h*S))},board).textContent=SYM[g.c]}
+ bs.forEach((b,i)=>{if(!b)return;const d=el("blk",{left:px(G+b.x*S),top:px(G+b.y*S)},board);d.id="b"+i;
+  const has=(x,y)=>b.s.some(p=>p[0]===x&&p[1]===y);
+  for(const [x,y] of b.s){const l=has(x-1,y)?0:3,r=has(x+1,y)?0:3,t=has(x,y-1)?0:3,o=has(x,y+1)?0:3,R=(a,c)=>a&&c?"10px":"0";
+   const c=el("cell",{left:px(x*S+l),top:px(y*S+t),width:px(S-l-r),height:px(S-t-o),background:COL[b.c],borderRadius:[R(t,l),R(t,r),R(o,r),R(o,l)].join(" ")},d);
+   c.textContent=SYM[b.c];c.onpointerdown=e=>{if(over||drag)return;e.preventDefault();run();drag={i,id:e.pointerId,px:e.clientX,py:e.clientY,x:b.x,y:b.y,before:JSON.stringify(bs),moved:false}}}});
+ $("name").textContent="Level "+(save.lvl+1)+" / "+LEVELS.length;
+ $("left").textContent=bs.filter(Boolean).length+" blocks left";
+ $("prev").disabled=save.lvl===0;$("next").disabled=save.lvl>=save.max||save.lvl===LEVELS.length-1;$("undo").disabled=!hist.length}
+function tryExit(){const i=drag.i;if(!exitGate(L,bs,i))return false;
+ hist.push(drag.before);bs[i]=null;drag=null;draw();
+ if(bs.every(b=>!b)){const n=save.lvl+1,last=n===LEVELS.length;save.max=Math.max(save.max,Math.min(n,LEVELS.length-1));store();
+  show(last?"All 10 levels solved! 🎉":"Level solved! 🎉",last?"Play from level 1":"Next level",()=>start(last?0:n))}
+ return true}
+addEventListener("pointermove",e=>{if(!drag||e.pointerId!==drag.id)return;const b=bs[drag.i];
+ const tx=drag.x+Math.round((e.clientX-drag.px)/S),ty=drag.y+Math.round((e.clientY-drag.py)/S);
+ for(let n=0;n<20;n++){const dx=Math.sign(tx-b.x),dy=Math.sign(ty-b.y);
+  let steps=[[dx,0],[0,dy]];if(Math.abs(ty-b.y)>Math.abs(tx-b.x))steps.reverse();
+  const s=steps.find(([a,c])=>(a||c)&&fits(L,bs,drag.i,b.x+a,b.y+c));if(!s)break;
+  b.x+=s[0];b.y+=s[1];drag.moved=true;const d=$("b"+drag.i);d.style.left=px(G+b.x*S);d.style.top=px(G+b.y*S);
+  if(tryExit())return}});
+function drop(e){if(!drag||e.pointerId!==drag.id)return;const b=bs[drag.i];
+ if(b.x!==drag.x||b.y!==drag.y){hist.push(drag.before)}drag=null;$("undo").disabled=!hist.length}
+addEventListener("pointerup",drop);addEventListener("pointercancel",drop);
+$("undo").onclick=()=>{if(hist.length&&!drag){bs=JSON.parse(hist.pop());draw()}};
+$("restart").onclick=()=>start(save.lvl);
+$("prev").onclick=()=>start(save.lvl-1);$("next").onclick=()=>start(save.lvl+1);
+addEventListener("resize",()=>{if(!drag)draw()});
+start(Math.min(save.lvl,LEVELS.length-1));
+if("serviceWorker" in navigator&&navigator.onLine)navigator.serviceWorker.getRegistration().then(r=>{if(!r)navigator.serviceWorker.register("sw.js")});
+</script></body></html>
